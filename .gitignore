@@ -1,0 +1,8 @@
+.pio/
+.vscode/
+__pycache__/
+*.pyc
+ml/data/*.csv
+ml/venv/
+firmware/**/src/secrets.h
+.DS_Store
