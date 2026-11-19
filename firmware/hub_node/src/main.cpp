@@ -5,6 +5,11 @@
 #include <esp_now.h>
 #include <PubSubClient.h>
 #include <ArduinoJson.h>
+
+// Phuc add
+#include <atomic>
+#include <cmath>
+
 #include "protocol.h"
 #include "secrets.h"      // copy from include_secrets_example.h
 #include "ble_client.h"
@@ -13,13 +18,56 @@ WiFiClient   net;
 PubSubClient mqtt(net);
 static QueueHandle_t rxQueue;
 
+// Phuc add
+// Atomic counters are safe to update in the Wi-Fi callback
+// and read from the main loop.
+static std::atomic<uint32_t> receivedPackets{0};
+static std::atomic<uint32_t> invalidPackets{0};
+static std::atomic<uint32_t> droppedPackets{0};
+// deviceId is uint8_t, so valid IDs range from 1 to 255.
+static uint32_t lastSeen[256] = {0};
+static bool wearableOnline[256] = {false};
+
+static const uint32_t OFFLINE_TIMEOUT_MS = 30000;
+
 // ESP-NOW callback runs in the Wi-Fi task: only copy data here, publish elsewhere.
 // (Newer Arduino-ESP32 3.x uses esp_now_recv_info_t* as 1st arg; older 2.x uses const uint8_t* mac.
 //  If you get a compile error here, switch the signature - good debugging exercise!)
 void onEspNow(const esp_now_recv_info_t *info, const uint8_t *data, int len) {
-  if (len != sizeof(FallPacket)) return;
-  FallPacket p; memcpy(&p, data, sizeof(p));
-  xQueueSend(rxQueue, &p, 0);
+  
+  // if (len != sizeof(FallPacket)) return; <-- old rejection
+  
+  // Phuc add
+  // reject packets with invalid size/null data
+  if (data == nullptr || len != sizeof(FallPacket)) {
+    invalidPackets.fetch_add(1, std::memory_order_relaxed);
+    return;
+  }
+  
+  FallPacket p; 
+  memcpy(&p, data, sizeof(p));
+
+  // Phuc add
+  // validate contents in packets
+   if (p.deviceId == 0 ||
+      (p.eventType != EVT_HEARTBEAT && p.eventType != EVT_FALL) ||
+      !std::isfinite(p.fallScore) ||
+      p.fallScore < 0.0f || p.fallScore > 1.0f ||
+      !std::isfinite(p.accMagG) || p.accMagG < 0.0f) {
+
+    invalidPackets.fetch_add(1, std::memory_order_relaxed);
+    return;
+  }
+  receivedPackets.fetch_add(1, std::memory_order_relaxed);
+  
+  // Phuc add
+  // Count packets dropped when the queue is full.
+  if (xQueueSend(rxQueue, &p, 0) != pdTRUE) {
+    droppedPackets.fetch_add(1, std::memory_order_relaxed);
+  }
+
+
+  //xQueueSend(rxQueue, &p, 0); <-- đã đem lên trên trong dòng if để check error
 }
 
 // CoreIOT -> device commands (RPC). Used for remote control (T11) e.g. "mute buzzer".
@@ -57,10 +105,22 @@ void publishTelemetry(const JsonDocument &doc) {
 
 void setup() {
   Serial.begin(115200);
+
+  // queue can have 10 fall packets
   rxQueue = xQueueCreate(10, sizeof(FallPacket));
+
+  // Phuc add 
+  // debug
+   if (rxQueue == nullptr) {
+    Serial.println("[ERROR] Failed to create ESP-NOW queue");
+    return;
+  }
+
   connectWifi();
+
   if (esp_now_init() != ESP_OK) Serial.println("ESP-NOW init failed");
   esp_now_register_recv_cb(onEspNow);
+
   ble_begin();
   connectMqtt();
 }
@@ -71,6 +131,20 @@ void loop() {
 
   FallPacket p;
   while (xQueueReceive(rxQueue, &p, 0) == pdTRUE) {
+
+    // Phuc add
+    // Both heartbeat and fall packets indicate the device is online.
+    lastSeen[p.deviceId] = millis();
+
+    if (!wearableOnline[p.deviceId]) {
+      wearableOnline[p.deviceId] = true;
+
+      Serial.printf(
+        "[ESP-NOW] Wearable %u ONLINE\n",
+        (unsigned)p.deviceId
+      );
+    }
+
     JsonDocument doc;                       // ArduinoJson v7
     doc["device"]    = p.deviceId;
     doc["fall"]      = (p.eventType == EVT_FALL);   // dashboard / RuleChain keys off this
@@ -78,6 +152,32 @@ void loop() {
     doc["accMagG"]   = p.accMagG;
     publishTelemetry(doc);
     // TODO(M3): also keep a "last seen" timestamp; no heartbeat for 30 s => "wearable offline" alarm
+  }
+
+  // Phuc add
+  // wearable offline if no receive heartbeat for 30s
+   static uint32_t lastOfflineCheck = 0;
+
+  if (millis() - lastOfflineCheck >= 1000) {
+    lastOfflineCheck = millis();
+
+    for (int id = 1; id < 256; id++) {
+      if (wearableOnline[id] &&
+          millis() - lastSeen[id] >= OFFLINE_TIMEOUT_MS) {
+
+        wearableOnline[id] = false;
+
+        Serial.printf(
+          "[ESP-NOW] Wearable %d OFFLINE\n", id
+        );
+
+        // Notify CoreIOT that this wearable is offline.
+        JsonDocument doc;
+        doc["device"] = id;
+        doc["offline"] = true;
+        publishTelemetry(doc);
+      }
+    }
   }
 
   static uint32_t lastBle = 0;
@@ -88,5 +188,22 @@ void loop() {
       JsonDocument doc; doc["heartRate"] = r.heartRate;
       publishTelemetry(doc);
     }
+  }
+
+  // Phuc add
+  // này làm thêm thôi, print receiver after every 5s, for debug purpose
+  static uint32_t lastStats = 0;
+
+  if (millis() - lastStats >= 5000) {
+    lastStats = millis();
+
+    Serial.printf(
+      "[ESP-NOW] Received: %lu | Invalid: %lu | "
+      "Dropped: %lu | Queue: %u\n",
+      (unsigned long)receivedPackets.load(),
+      (unsigned long)invalidPackets.load(),
+      (unsigned long)droppedPackets.load(),
+      (unsigned)uxQueueMessagesWaiting(rxQueue)
+    );
   }
 }
