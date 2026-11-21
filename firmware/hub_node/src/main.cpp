@@ -71,11 +71,105 @@ void onEspNow(const esp_now_recv_info_t *info, const uint8_t *data, int len) {
 }
 
 // CoreIOT -> device commands (RPC). Used for remote control (T11) e.g. "mute buzzer".
+
 void onMqtt(char *topic, byte *payload, unsigned int len) {
-  Serial.printf("RPC topic=%s payload=%.*s\n", topic, len, (char*)payload);
   // TODO(M4 + M3): parse method/params with ArduinoJson, act on it,
   // and reply on topic "v1/devices/me/rpc/response/<id>".
+
+  // Phuc add
+  // Print the received RPC request for debugging.
+  Serial.printf(
+    "[MQTT] RPC topic=%s payload=%.*s\n",
+    topic, (int)len, (char*)payload
+  );
+
+  // Parse the incoming JSON payload.
+  JsonDocument request;
+  DeserializationError error = deserializeJson(request, payload, len);
+
+  if (error) {
+    Serial.println("[MQTT] Invalid RPC JSON");
+  }
+
+  // Read the requested method and parameters.
+  const char* method = request["method"] | "";
+  JsonVariant params = request["params"];
+
+  Serial.printf("[MQTT] RPC method=%s\n", method);
+
+  // Prepare a response without controlling hardware yet.
+  JsonDocument response;
+
+  if (error) {
+    response["success"] = false;
+    response["error"] = "Invalid JSON";
+
+  } else if (method[0] == '\0') {
+    response["success"] = false;
+    response["error"] = "Missing method";
+
+  } else if (strcmp(method, "ping") == 0) {
+    // Simple test command to verify RPC communication.
+    response["success"] = true;
+    response["message"] = "pong";
+
+  } else {
+    // Unknown commands are rejected until M4 defines them.
+    response["success"] = false;
+    response["error"] = "Unknown method";
+  }
+
+  // Extract the request ID from: v1/devices/me/rpc/request/<id>
+  const char* requestId = strrchr(topic, '/');
+
+  if (requestId == nullptr || *(requestId + 1) == '\0') {
+    Serial.println("[MQTT] Missing RPC request ID");
+    return;
+  }
+
+  requestId++;
+
+  // Build the corresponding response topic.
+  char responseTopic[128];
+
+  int written = snprintf(
+    responseTopic,
+    sizeof(responseTopic),
+    "v1/devices/me/rpc/response/%s",
+    requestId
+  );
+
+  if (written < 0 || written >= (int)sizeof(responseTopic)) {
+    Serial.println("[MQTT] RPC response topic too long");
+    return;
+  }
+
+  // Convert the response to JSON.
+  char responsePayload[256];
+  size_t responseLength = serializeJson(
+    response,
+    responsePayload,
+    sizeof(responsePayload)
+  );
+
+  if (responseLength == 0 ||
+      responseLength >= sizeof(responsePayload)) {
+    Serial.println("[MQTT] RPC response too large");
+    return;
+  }
+
+  // Phuc add
+  // Send the RPC response to CoreIOT.
+  if (mqtt.publish(responseTopic, responsePayload, responseLength)) {
+    Serial.printf(
+      "[MQTT] RPC response sent: %s\n",
+      responsePayload
+    );
+  } else {
+    Serial.println("[MQTT] Failed to send RPC response");
+  }
 }
+
 
 void connectWifi() {
   WiFi.mode(WIFI_STA);
@@ -84,23 +178,43 @@ void connectWifi() {
   Serial.printf("\nWiFi OK, channel=%d  <-- set WIFI_CHANNEL in wearable config to this!\n", WiFi.channel());
 }
 
+// Phuc fix, only try to connect once
 void connectMqtt() {
   mqtt.setServer(COREIOT_HOST, COREIOT_PORT);
   mqtt.setCallback(onMqtt);
-  while (!mqtt.connected()) {
-    // ThingsBoard/CoreIOT: username = device access token, empty password
-    if (mqtt.connect("hub-node", COREIOT_TOKEN, "")) {
-      mqtt.subscribe("v1/devices/me/rpc/request/+");
-      Serial.println("MQTT connected");
-    } else { Serial.printf("MQTT fail rc=%d\n", mqtt.state()); delay(2000); }
+
+  if (mqtt.connected()) {
+    return;
+  }
+
+  // ThingsBoard/CoreIOT: username = device access token.
+  if (mqtt.connect("hub-node", COREIOT_TOKEN, "")) {
+    mqtt.subscribe("v1/devices/me/rpc/request/+");
+    Serial.println("MQTT connected");
+  } else {
+    Serial.printf("MQTT fail rc=%d\n", mqtt.state());
   }
 }
-
+// Publish telemetry only when MQTT is connected.
 void publishTelemetry(const JsonDocument &doc) {
+
+  if (!mqtt.connected()) {
+    return;
+  }
+
   char buf[256];
-  size_t n = serializeJson(doc, buf);
-  mqtt.publish("v1/devices/me/telemetry", buf, n);
-  Serial.printf("-> %s\n", buf);
+  size_t n = serializeJson(doc, buf, sizeof(buf));
+
+  if (n == 0 || n >= sizeof(buf)) {
+    Serial.println("[MQTT] Telemetry JSON too large");
+    return;
+  }
+
+  if (mqtt.publish("v1/devices/me/telemetry", buf, n)) {
+    Serial.printf("-> %s\n", buf);
+  } else {
+    Serial.println("[MQTT] Telemetry publish failed");
+  }
 }
 
 void setup() {
@@ -126,8 +240,17 @@ void setup() {
 }
 
 void loop() {
-  if (!mqtt.connected()) connectMqtt();
+  static uint32_t lastMqttAttempt = 0;
+
+if (!mqtt.connected() &&
+    millis() - lastMqttAttempt >= 5000) {
+  lastMqttAttempt = millis();
+  connectMqtt();
+}
+
+if (mqtt.connected()) {
   mqtt.loop();
+}
 
   FallPacket p;
   while (xQueueReceive(rxQueue, &p, 0) == pdTRUE) {

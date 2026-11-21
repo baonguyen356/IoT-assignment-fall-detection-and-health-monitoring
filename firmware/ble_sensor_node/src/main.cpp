@@ -5,10 +5,25 @@
 
 NimBLECharacteristic *hrChar;
 
+// Phuc add
+// Restart advertising when the hub disconnects.
+class HeartRateServerCallbacks : public NimBLEServerCallbacks {
+
+  void onDisconnect(NimBLEServer* server, NimBLEConnInfo& connInfo, int reason) override {
+    Serial.println("[BLE] Hub disconnected");
+
+    // Allow the hub to discover and reconnect again.
+    NimBLEDevice::startAdvertising();
+  }
+};
+
+static HeartRateServerCallbacks serverCallbacks;
+
 void setup() {
   Serial.begin(115200);
   NimBLEDevice::init("HealthBLE");
   NimBLEServer *server = NimBLEDevice::createServer();
+  server->setCallbacks(&serverCallbacks);
   NimBLEService *svc = server->createService("180D");
   hrChar = svc->createCharacteristic("2A37", NIMBLE_PROPERTY::READ | NIMBLE_PROPERTY::NOTIFY);
   svc->start();
