@@ -2,4 +2,5 @@ numpy
 pandas
 pyserial
 scikit-learn
-tensorflow
+matplotlib
+tensorflow   # tested with 2.20/2.21 (Python 3.13); any TF 2.x with TFLiteConverter works
