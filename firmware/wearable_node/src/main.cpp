@@ -27,6 +27,10 @@ static void sendPacket(uint8_t type, float score, float accMag) {
   esp_now_send(BROADCAST, (uint8_t*)&p, sizeof(p));
 }
 
+static void onEspNowSent(const wifi_tx_info_t *info, esp_now_send_status_t status) {
+  Serial.printf("[ESP-NOW] %s\n", status == ESP_NOW_SEND_SUCCESS ? "OK" : "FAIL");
+}
+
 void setup() {
   Serial.begin(115200);
   Wire.begin(SDA_PIN, SCL_PIN);
@@ -35,6 +39,9 @@ void setup() {
   WiFi.mode(WIFI_STA);
   esp_wifi_set_channel(WIFI_CHANNEL, WIFI_SECOND_CHAN_NONE);
   if (esp_now_init() != ESP_OK) { Serial.println("ESP-NOW init failed"); return; }
+
+  esp_now_register_send_cb(onEspNowSent);
+  
   esp_now_peer_info_t peer = {};
   memcpy(peer.peer_addr, BROADCAST, 6);
   peer.channel = WIFI_CHANNEL; peer.encrypt = false;
