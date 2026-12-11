@@ -4,7 +4,6 @@ Pipeline: CSVs -> windows -> label by impact peak -> features -> normalise -> sm
           -> grouped cross-validation (experiment table) -> held-out test -> int8 TFLite -> model_data.h
 
 Run:   python train_model.py                       # real data in data/
-       python train_model.py --data data_synth     # smoke test only (see gen_synthetic_data.py)
 Outputs (in out/): experiments.csv, metrics.json, confusion_matrix.png, per_activity_fpr.png,
                    model.tflite, model_data.h, parity_vectors.csv
 """
@@ -182,7 +181,7 @@ def main():
     ap.add_argument("--data", default="data")
     ap.add_argument("--out", default="out")
     ap.add_argument("--epochs", type=int, default=60)
-    ap.add_argument("--quick", action="store_true", help="fewer experiments (smoke test)")
+    ap.add_argument("--quick", action="store_true", help="fewer experiments (faster, for a first trial run)")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
 

@@ -38,10 +38,18 @@ Reserve elements: T07 on-device web server, T14 OTA update, N05 mobile app, N02 
 
 ## Run
 ```
-# Firmware (PlatformIO): build/upload each project folder separately
+# Firmware (PlatformIO): mở THƯ MỤC GỐC trong VS Code, chọn env: wearable / wearable_collect / hub / ble_sensor
+#   pio run -e wearable -t upload
 firmware/hub_node            # copy src/secrets_example.h -> src/secrets.h (Wi-Fi + CoreIOT token)
 firmware/wearable_node       # set WIFI_CHANNEL in src/config.h to the hub's Wi-Fi channel
 firmware/ble_sensor_node
+
+# Wearable heart-rate measurement (optional MAX30102 module)
+# Wire MAX30102 SDA/SCL in parallel with MPU6050: GPIO11/GPIO12; share GND.
+# Connect VCC to the supply supported by your MAX30102 breakout (3.3 V is the safe default).
+# The sensor is read locally and BPM is printed on the wearable Serial Monitor.
+# PlatformIO installs the SparkFun MAX3010x dependency for wearable environments.
+# After upload, keep the finger still on the sensor for several seconds and watch for [HR] ... BPM.
 
 # ML pipeline
 cd ml && pip install -r requirements.txt
@@ -109,7 +117,22 @@ iot-fall-detection/
 - ESP-NOW callbacks only enqueue packets; MQTT publishing happens in the main loop.
 - The threshold rule is a temporary fallback that lets the whole pipeline be tested before the model exists. It is also the baseline against which the TinyML accuracy is compared in Section 4.
 - Safety: falls are recorded only onto mattresses/cushions.
-- Board name and I2C pins in `platformio.ini` / `config.h` are provisional until verified against the YoloUNO pinout.
+- Board = `esp32-s3-devkitc-1` (Yolo:Uno is ESP32-S3); I2C pins SDA=11, SCL=12 in `config.h`.
 
 ## Course rules
 All reused code and samples (CoreIOT examples, libraries) are cited; the report distinguishes reused and original parts and states the extent of AI-tool usage. Each member can explain their own part at the oral examination.
+
+## Changelog (wearable firmware fix)
+- Accelerometer range changed from +-2 g to **+-8 g** (`ACC_FS_SEL`, `ACC_LSB_PER_G` in config.h): falls reach 3-6 g and +-2 g clipped them.
+- **Auto scale calibration** at boot (`CAL_AUTO`): keep the board still ~2 s so |a| = 1.00 g at rest (was 1.05 g).
+- MPU6050 low-pass filter 44 Hz, I2C 400 kHz, drift-free 50 Hz sampling grid.
+- `collect_data.py` prints firmware `#` messages (calibration result). Re-record data after this change; old +-2 g recordings are not compatible.
+- Detection mode (`-e wearable`) prints one line per 2 s window: `win: min|a|=.. max|a|=.. score=..`, and `FALL! score=..` on a detected fall.
+- Heart rate: feed `checkForBeat` once per new FIFO sample (25 Hz), lower IR LED (0x1F), reset BPM when no beat for 3 s (old code kept showing a stale 70 BPM).
+- Wearable `main.cpp` also has the MPU6050 zero-read rejection + auto re-init.
+- Phone dashboard (wearable): the board makes Wi-Fi `FallBand` (pass `12345678`, set in config.h). Join it on the phone and open http://192.168.4.1 - shows BPM, min/max |a|, state, fall alarm (vibrate + beep) and fall history.
+- SpO2 (blood oxygen) added: red LED on, 100 red/IR samples (4 s) fed to the SparkFun `spo2_algorithm` once per second, last 4 valid results averaged. Reference only, not a medical value.
+- Phone page is now fully in English and shows SpO2.
+- Settings page (`http://192.168.4.1/settings`): scan/enter home Wi-Fi + CoreIOT server/port/access token (saved in flash). The band then publishes telemetry (`device, fall, fallScore, accMagG, accMin, accMax, fallCount, heartRate, spo2`) to `v1/devices/me/telemetry` every 5 s and immediately on a fall. Runs in its own task, so sampling is not delayed. Needs library `knolleary/PubSubClient` (added to platformio.ini).
+- Wi-Fi setup rewritten like the lab `esp32_webserver` project: AP only -> /connect -> AP+STA (10 s timeout) -> page gets the IP -> AP off | failed -> back to AP. BOOT button = setup mode again. Wi-Fi that worked is saved and reconnected at boot. Page style copied from the lab (logo, blue card, teal buttons).
+- CoreIOT token: fill `COREIOT_TOKEN` in `firmware/wearable_node/src/coreiot_config.h` (or type it in Settings > CoreIOT). Do not commit a real token.

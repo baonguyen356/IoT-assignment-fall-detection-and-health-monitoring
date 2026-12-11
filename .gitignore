@@ -6,3 +6,4 @@ ml/data/*.csv
 ml/venv/
 firmware/**/src/secrets.h
 .DS_Store
+ml/out/

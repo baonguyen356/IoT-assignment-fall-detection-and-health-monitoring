@@ -37,6 +37,9 @@ with serial.Serial(args.port, 115200, timeout=1) as ser, open(out, "w") as f:
             parts = line.split(",")
             if line.startswith("ax"):
                 continue
+            if line.startswith("#"):          # firmware messages (calibration etc.)
+                print(line)
+                continue
             try:
                 vals = [float(p) for p in parts]
                 if len(vals) != 3 or any(abs(v) > 16 for v in vals):
