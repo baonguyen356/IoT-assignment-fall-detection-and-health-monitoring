@@ -9,9 +9,11 @@ enum EventType : uint8_t {
 };
 
 typedef struct __attribute__((packed)) {
-  uint8_t  deviceId;    // which wearable (1, 2, ...)
-  uint8_t  eventType;   // EventType
-  float    fallScore;   // 0.0 - 1.0 confidence from the detector
-  float    accMagG;     // acceleration magnitude in g (for dashboard)
+  uint8_t  deviceId;
+  uint8_t  eventType;
+  float    fallScore;
+  float    accMagG;
   uint32_t uptimeMs;
+  int16_t  heartRate;   // BPM (0 = chưa đo được)
+  int16_t  spo2;        // % SpO2 (0 = chưa đo được)
 } FallPacket;

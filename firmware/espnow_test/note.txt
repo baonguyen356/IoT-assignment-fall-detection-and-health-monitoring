@@ -1,0 +1,6 @@
+[ESP32] - Receiver
+WiFi MAC: 14:33:5C:52:A3:54
+
+[YoloUNO] - Sender
+YoloUNO WiFi MAC: 28:84:85:83:B2:20
+

@@ -1,0 +1,119 @@
+{
+  "split_by": "subject",
+  "n_train_windows": 77829,
+  "n_test_windows": 24627,
+  "data_stats": {
+    "files": 4500,
+    "fall_events": 1946,
+    "dropped_fall_windows": 42370
+  },
+  "best_config": {
+    "features": "extended",
+    "hidden": [
+      16,
+      8
+    ]
+  },
+  "threshold": 0.8,
+  "threshold_rule_baseline": {
+    "tp": 578,
+    "fp": 4300,
+    "fn": 443,
+    "tn": 19306,
+    "precision": 0.11849118491184912,
+    "recall": 0.5661116552399609,
+    "specificity": 0.8178429212911972,
+    "f1": 0.19596541786743515,
+    "accuracy": 0.807406505055427,
+    "auc": 0.691977288265579
+  },
+  "model_float32": {
+    "tp": 927,
+    "fp": 185,
+    "fn": 94,
+    "tn": 23421,
+    "precision": 0.8336330935251799,
+    "recall": 0.9079333986287953,
+    "specificity": 0.9921630094043887,
+    "f1": 0.869198312236287,
+    "accuracy": 0.9886709708856134,
+    "auc": 0.9961510640358289
+  },
+  "model_float32_thr0.5": {
+    "tp": 974,
+    "fp": 499,
+    "fn": 47,
+    "tn": 23107,
+    "precision": 0.6612355736591989,
+    "recall": 0.9539666993143977,
+    "specificity": 0.9788613064475133,
+    "f1": 0.781074578989575,
+    "accuracy": 0.9778292118406627,
+    "auc": 0.9961510640358289
+  },
+  "model_int8": {
+    "tp": 918,
+    "fp": 166,
+    "fn": 103,
+    "tn": 23440,
+    "precision": 0.8468634686346863,
+    "recall": 0.8991185112634672,
+    "specificity": 0.9929678895196137,
+    "f1": 0.872209026128266,
+    "accuracy": 0.98907702927681,
+    "auc": 0.9954880824717699
+  },
+  "tflite_bytes": 3480,
+  "quantization": {
+    "s_in": 0.027746200561523438,
+    "z_in": -59,
+    "s_out": 0.00390625,
+    "z_out": -128,
+    "ops": [
+      "FULLY_CONNECTED",
+      "LOGISTIC"
+    ]
+  },
+  "per_activity_test": {
+    "bend": {
+      "n": 2099,
+      "false_alarm_rate": 0.0,
+      "baseline_false_alarm_rate": 0.0
+    },
+    "fall": {
+      "n": 1021,
+      "detected": 0.8991185112634672,
+      "baseline_detected": 0.5661116552399609
+    },
+    "jog": {
+      "n": 3741,
+      "false_alarm_rate": 0.0010692328254477412,
+      "baseline_false_alarm_rate": 0.9775461106655974
+    },
+    "jump": {
+      "n": 840,
+      "false_alarm_rate": 0.02261904761904762,
+      "baseline_false_alarm_rate": 0.29523809523809524
+    },
+    "lie": {
+      "n": 3570,
+      "false_alarm_rate": 0.016246498599439777,
+      "baseline_false_alarm_rate": 0.009523809523809525
+    },
+    "sit": {
+      "n": 6126,
+      "false_alarm_rate": 0.00326477309826967,
+      "baseline_false_alarm_rate": 0.007182500816193275
+    },
+    "stairs": {
+      "n": 3290,
+      "false_alarm_rate": 0.010638297872340425,
+      "baseline_false_alarm_rate": 0.08905775075987842
+    },
+    "walk": {
+      "n": 3940,
+      "false_alarm_rate": 0.007614213197969543,
+      "baseline_false_alarm_rate": 0.006091370558375634
+    }
+  }
+}
